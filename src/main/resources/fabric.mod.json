@@ -1,0 +1,35 @@
+{
+	"schemaVersion": 1,
+	"id": "apollo",
+	"version": "${version}",
+	"name": "Apollo",
+	"description": "Regionized server tick kernel for Minecraft 26.4.1.",
+	"authors": [
+		"Apollo"
+	],
+	"license": "CC0-1.0",
+	"icon": "assets/apollo/icon.png",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"dev.apollo.Apollo"
+		],
+		"client": [
+			"dev.apollo.client.ApolloClient"
+		]
+	},
+	"mixins": [
+		"apollo.mixins.json",
+		{
+			"config": "apollo.client.mixins.json",
+			"environment": "client"
+		}
+	],
+	"accessWidener": "apollo.classtweaker",
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.4.1",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}

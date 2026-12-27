@@ -1,0 +1,55 @@
+{
+	"required": true,
+	"package": "dev.apollo.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"plugin": "dev.apollo.ApolloMixinPlugin",
+	"mixinextras": {
+		"minVersion": "0.5.4"
+	},
+	"mixins": [
+		"server.MinecraftServerMixin",
+		"server.PacketProcessorMixin",
+		"server.PacketListenerAndPacketMixin",
+		"server.ServerGamePacketListenerMixin",
+		"level.ServerLevelMixin",
+		"level.LevelMixin",
+		"level.LevelOwnershipMixin",
+		"level.ServerLevelOwnershipMixin",
+		"chunk.ServerChunkCacheMixin",
+		"chunk.LevelChunkDuckMixin",
+		"chunk.ChunkMapMixin",
+		"chunk.DistanceManagerMixin",
+		"entity.EntityOwnershipMixin",
+		"entity.ServerLevelEntityCallbacksMixin",
+		"entity.EntityTickListMixin",
+		"entity.EntityLookupMixin",
+		"entity.PersistentEntitySectionManagerMixin",
+		"entity.EntityTeleportMixin",
+		"entity.ServerPlayerTeleportMixin",
+		"tick.LevelTicksMixin",
+		"path.SectionStorageMixin",
+		"path.PathTypeCacheMixin",
+		"path.SensorMixin",
+		"event.GameEventRegistryMixin",
+		"event.GameEventDispatcherMixin",
+		"accessor.MinecraftServerAccessor",
+		"accessor.ServerLevelAccessor",
+		"accessor.LevelAccessor",
+		"accessor.ChunkMapAccessor",
+		"accessor.ChunkMapTrackedEntityAccessor",
+		"accessor.ServerChunkCacheAccessor",
+		"accessor.SectionStorageAccessor",
+		"accessor.GameEventRegistryAccessor",
+		"accessor.LevelTicksAccessor",
+		"accessor.PacketProcessorAccessor",
+		"accessor.ServerGamePacketListenerAccessor",
+		"accessor.ServerChunkCacheInvoker",
+		"accessor.RaidsAccessor"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	},
+	"overwrites": {
+		"requireAnnotations": true
+	}
+}
