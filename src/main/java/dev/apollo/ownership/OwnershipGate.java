@@ -2,7 +2,9 @@ package dev.apollo.ownership;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import dev.apollo.bootstrap.ApolloKernel;
-import dev.apollo.ownership.Ownership;
+import dev.apollo.region.Region;
+import dev.apollo.region.RegionState;
+import dev.apollo.schedule.TickContext;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
@@ -19,7 +21,15 @@ public final class OwnershipGate {
 		if (!(level instanceof ServerLevel serverLevel) || !ApolloKernel.isRunning()) {
 			return original.call(pos, state, flags, recursionLeft);
 		}
-		return mutateBlock(serverLevel, pos, original, () -> original.call(pos, state, flags, recursionLeft), () -> serverLevel.setBlock(pos.immutable(), state, flags, recursionLeft));
+		// La copia va fatta subito: chi chiama spesso riusa e sposta una posizione mutabile.
+		BlockPos immutable = pos.immutable();
+		return mutateBlock(
+			serverLevel,
+			immutable,
+			original,
+			() -> original.call(immutable, state, flags, recursionLeft),
+			() -> serverLevel.setBlock(immutable, state, flags, recursionLeft)
+		);
 	}
 
 	public static boolean destroyBlock(Level level, BlockPos pos, boolean drop, Entity breaker, int recursionLeft, Operation<Boolean> original) {
@@ -60,6 +70,16 @@ public final class OwnershipGate {
 			return original.call(pos, state, flags);
 		}
 		if (decision == Ownership.Decision.ROUTE) {
+			Region claimed = claimFromMain(serverLevel, chunk.getPos());
+			if (claimed != null) {
+				TickContext previous = enter(claimed);
+				try {
+					markBorderWrite(serverLevel, chunk.getPos());
+					return original.call(pos, state, flags);
+				} finally {
+					leave(claimed, previous);
+				}
+			}
 			BlockPos immutable = pos.immutable();
 			Ownership.route(serverLevel, chunk.getPos(), () -> chunk.setBlockState(immutable, state, flags));
 			return chunk.getBlockState(immutable);
@@ -105,14 +125,56 @@ public final class OwnershipGate {
 			return execute.getAsBoolean();
 		}
 		if (decision == Ownership.Decision.ROUTE) {
+			Region claimed = claimFromMain(level, chunkPos);
+			if (claimed != null) {
+				TickContext previous = enter(claimed);
+				try {
+					markBorderWrite(level, chunkPos);
+					return execute.getAsBoolean();
+				} finally {
+					leave(claimed, previous);
+				}
+			}
 			return Ownership.route(level, chunkPos, routed);
 		}
 		Ownership.checkBlock(level, pos);
 		return false;
 	}
 
+	/**
+	 * Il main thread (es. rifinitura dei chunk appena generati) scrive subito se nessuno sta
+	 * usando la region: rimandando, chi legge dopo vedrebbe ancora il blocco vecchio.
+	 */
+	private static Region claimFromMain(ServerLevel level, ChunkPos pos) {
+		TickContext context = TickContext.current();
+		if (!Ownership.isMainThread() || (context != null && context.isRegion())) {
+			return null;
+		}
+		Region owner = Ownership.owner(level, pos);
+		if (owner == null || !owner.tryClaim()) {
+			return null;
+		}
+		// Se ci sono gia' scritture in coda si accoda anche questa, per mantenere l'ordine.
+		if (owner.state() != RegionState.READY || owner.mailbox().pending() > 0) {
+			owner.release();
+			return null;
+		}
+		return owner;
+	}
+
+	private static TickContext enter(Region region) {
+		TickContext previous = TickContext.current();
+		TickContext.enterRegion(region, ApolloKernel.get().global().snapshot());
+		return previous;
+	}
+
+	private static void leave(Region region, TickContext previous) {
+		TickContext.restore(previous);
+		region.release();
+	}
+
 	private static void markBorderWrite(ServerLevel level, ChunkPos chunkPos) {
-		dev.apollo.schedule.TickContext context = dev.apollo.schedule.TickContext.current();
+		TickContext context = TickContext.current();
 		if (context == null || !context.isRegion() || context.region() == null) {
 			return;
 		}
@@ -121,7 +183,7 @@ public final class OwnershipGate {
 				if (dx == 0 && dz == 0) {
 					continue;
 				}
-				dev.apollo.region.Region other = ApolloKernel.get().regionizer(level).regionAtChunk(chunkPos.x() + dx, chunkPos.z() + dz);
+				Region other = ApolloKernel.get().regionizer(level).regionAtChunk(chunkPos.x() + dx, chunkPos.z() + dz);
 				if (other != null && other != context.region()) {
 					context.region().setBorderWrite(true);
 					return;

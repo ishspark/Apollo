@@ -35,6 +35,14 @@ public final class TickContext {
 		CURRENT.set(new TickContext(Kind.REGION, region, snapshot, region.epoch()));
 	}
 
+	public static void restore(TickContext previous) {
+		if (previous == null) {
+			CURRENT.remove();
+		} else {
+			CURRENT.set(previous);
+		}
+	}
+
 	public static void exit() {
 		CURRENT.remove();
 	}

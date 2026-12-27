@@ -28,11 +28,8 @@ public final class ChunkNowGate {
 		if (context == null || !context.isRegion()) {
 			return null;
 		}
-		LevelChunk chunk = lookupVisibleFull(accessor, x, z);
-		if (chunk == null) {
-			requestLoad(cache, x, z, ChunkStatus.FULL);
-		}
-		return chunk;
+		// Come vanilla: getChunkNow controlla soltanto, non carica mai.
+		return lookupVisibleFull(accessor, x, z);
 	}
 
 	public static ChunkAccess getChunk(

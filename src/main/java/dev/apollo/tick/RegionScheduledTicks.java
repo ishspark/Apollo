@@ -36,14 +36,25 @@ public final class RegionScheduledTicks {
 		forgetPrevious(accessor.apollo$fluidTicks(), region.lastFluidTicks());
 		List<ScheduledTick<Block>> blockWork = collectBlockTicks(region, level, accessor, gameTime);
 		List<ScheduledTick<Fluid>> fluidWork = collectFluidTicks(region, level, accessor, gameTime);
+		sortByPriority(blockWork);
+		sortByPriority(fluidWork);
 		markWillTick(accessor.apollo$blockTicks(), blockWork);
 		markWillTick(accessor.apollo$fluidTicks(), fluidWork);
 		try {
 			for (ScheduledTick<Block> tick : blockWork) {
-				accessor.apollo$tickBlock(tick.pos(), tick.type());
+				// Un errore non deve far perdere tutti i tick successivi (gia' tolti dal chunk).
+				try {
+					accessor.apollo$tickBlock(tick.pos(), tick.type());
+				} catch (RuntimeException e) {
+					dev.apollo.Apollo.LOGGER.error("Block tick failed at {}", tick.pos(), e);
+				}
 			}
 			for (ScheduledTick<Fluid> tick : fluidWork) {
-				accessor.apollo$tickFluid(tick.pos(), tick.type());
+				try {
+					accessor.apollo$tickFluid(tick.pos(), tick.type());
+				} catch (RuntimeException e) {
+					dev.apollo.Apollo.LOGGER.error("Fluid tick failed at {}", tick.pos(), e);
+				}
 			}
 		} finally {
 			finishWillTick(accessor.apollo$blockTicks(), blockWork);
@@ -51,6 +62,14 @@ public final class RegionScheduledTicks {
 			region.setLastBlockTicks(blockWork);
 			region.setLastFluidTicks(fluidWork);
 		}
+	}
+
+	// Come vanilla: priorita' e ordine di creazione anche tra chunk diversi (serve alla redstone).
+	private static <T> void sortByPriority(List<ScheduledTick<T>> work) {
+		work.sort((a, b) -> {
+			int byPriority = a.priority().compareTo(b.priority());
+			return byPriority != 0 ? byPriority : Long.compare(a.subTickOrder(), b.subTickOrder());
+		});
 	}
 
 	public static void tickBlockEvents(Region region) {

@@ -99,13 +99,10 @@ public final class SharedLevelGuards {
 				}
 			}
 		}
-		accessor.apollo$setUpdatingNavigations(true);
-		try {
-			for (PathNavigation navigation : toUpdate) {
-				navigation.recomputePath();
-			}
-		} finally {
-			accessor.apollo$setUpdatingNavigations(false);
+		// Si lavora su una copia, quindi non serve il flag "isUpdatingNavigations" di vanilla:
+		// e' condiviso da tutto il mondo e faceva segnalare errore agli altri thread.
+		for (PathNavigation navigation : toUpdate) {
+			navigation.recomputePath();
 		}
 	}
 

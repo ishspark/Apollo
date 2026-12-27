@@ -64,7 +64,14 @@ public final class RegionScheduler {
 
 	private void offer(Region region) {
 		if (!this.barrierMode && blockedByNeighbor(region)) {
-			this.waiting.add(region);
+			synchronized (this.lifecycleLock) {
+				if (!this.accepting) {
+					region.clearScheduled();
+					releaseBusy();
+					return;
+				}
+				this.waiting.add(region);
+			}
 			wakeWorkers();
 			return;
 		}
@@ -82,31 +89,39 @@ public final class RegionScheduler {
 	}
 
 	private void runRegion(Region region) {
-		region.setExecuting(true);
-		region.clearScheduled();
+		if (!this.accepting || region.isDead()) {
+			region.clearScheduled();
+			releaseBusy();
+			return;
+		}
+		if (!region.tryClaim()) {
+			// Astrom la sta modificando (o un altro worker la sta chiudendo): riprova tra 1 ms.
+			region.setNextStartNanos(System.nanoTime() + 1_000_000L);
+			offer(region);
+			return;
+		}
 		try {
-			if (!this.accepting || region.isDead()) {
-				return;
-			}
 			long start = System.nanoTime();
-			region.setNextStartNanos(start + region.tickIntervalNanos());
-			region.setTickStartedNanos(start);
-			region.setPreferredThread(Thread.currentThread().getName());
 			try {
+				region.clearScheduled();
+				region.setNextStartNanos(start + region.tickIntervalNanos());
+				region.setTickStartedNanos(start);
+				region.setPreferredThread(Thread.currentThread().getName());
 				RegionTick.tick(region);
 			} catch (Throwable t) {
 				dev.apollo.Apollo.LOGGER.error("Region {} tick failed", region.id(), t);
 				region.markNotTicking();
 			} finally {
 				region.setTickStartedNanos(0L);
+				region.release();
 			}
 			wakeWaiting();
+			// Si riprogramma solo dopo il release, cosi' un altro worker non la trova occupata.
 			if (!this.barrierMode && this.accepting && !region.isDead()) {
 				region.setNextStartNanos(start + region.tickIntervalNanos());
 				schedule(region);
 			}
 		} finally {
-			region.setExecuting(false);
 			releaseBusy();
 		}
 	}
@@ -162,6 +177,12 @@ public final class RegionScheduler {
 		for (Worker worker : this.workers) {
 			if (worker.thread.isAlive()) {
 				worker.thread.interrupt();
+				try {
+					worker.thread.join(1_000L);
+				} catch (InterruptedException interrupted) {
+					Thread.currentThread().interrupt();
+					return false;
+				}
 			}
 		}
 		boolean stopped = true;
@@ -269,6 +290,8 @@ public final class RegionScheduler {
 		if (!dev.apollo.bootstrap.ApolloKernel.isRunning()) {
 			return;
 		}
+		// Rete di sicurezza: le region in attesa non devono dipendere solo dal tick di altre.
+		wakeWaiting();
 		for (Region region : dev.apollo.bootstrap.ApolloKernel.get().allRegions()) {
 			long started = region.tickStartedNanos();
 			if (started != 0L && now - started > 5_000_000_000L) {
@@ -332,7 +355,7 @@ public final class RegionScheduler {
 		}
 
 		private void loop() {
-			while (accepting || busy.get() > 0) {
+			while ((accepting || busy.get() > 0) && !Thread.currentThread().isInterrupted()) {
 				watchRegions();
 				ReadyRegion next = takeReady();
 				if (next == null) {
@@ -348,7 +371,20 @@ public final class RegionScheduler {
 			if (localReady != null) {
 				return localReady;
 			}
-			return takeDueGlobal();
+			ReadyRegion global = takeDueGlobal();
+			if (global != null) {
+				return global;
+			}
+			// Work stealing: un worker libero prende il lavoro in coda agli altri.
+			for (Worker other : workers) {
+				if (other != null && other != this) {
+					ReadyRegion stolen = takeDue(other.local);
+					if (stolen != null) {
+						return stolen;
+					}
+				}
+			}
+			return null;
 		}
 	}
 

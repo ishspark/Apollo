@@ -64,9 +64,14 @@ public final class Mailbox {
 	private int drain(ConcurrentLinkedQueue<Runnable> queue) {
 		int ran = 0;
 		Runnable task;
-		while ((task = queue.poll()) != null) {
+		// Solo i task gia' presenti: uno che si rimette in coda non blocca il tick.
+		for (int remaining = queue.size(); remaining > 0 && (task = queue.poll()) != null; remaining--) {
 			this.pending.decrementAndGet();
-			task.run();
+			try {
+				task.run();
+			} catch (RuntimeException e) {
+				dev.apollo.Apollo.LOGGER.error("Mailbox task failed", e);
+			}
 			ran++;
 		}
 		return ran;

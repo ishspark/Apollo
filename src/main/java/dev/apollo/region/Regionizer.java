@@ -182,18 +182,30 @@ public final class Regionizer {
 		if (!canMerge(left, right)) {
 			return false;
 		}
-		if (!left.tryMarkTransient()) {
+		if (!left.tryClaim()) {
 			return false;
 		}
-		if (!right.tryMarkTransient()) {
-			left.markReadyFromTransient();
+		if (!right.tryClaim()) {
+			left.release();
 			return false;
 		}
 		Region into = left.id() <= right.id() ? left : right;
 		Region from = into == left ? right : left;
-		mergeInto(from, into);
-		into.bumpEpoch();
-		into.markReadyFromTransient();
+		try {
+			if (!left.tryMarkTransient()) {
+				return false;
+			}
+			if (!right.tryMarkTransient()) {
+				left.markReadyFromTransient();
+				return false;
+			}
+			mergeInto(from, into);
+			into.bumpEpoch();
+			into.markReadyFromTransient();
+		} finally {
+			left.release();
+			right.release();
+		}
 		scheduleIfContinuous(into);
 		return true;
 	}
@@ -227,10 +239,11 @@ public final class Regionizer {
 	public synchronized void splitIfNeeded() {
 		List<Region> snapshot = new ArrayList<>(this.regions.values());
 		for (Region region : snapshot) {
-			if (!region.readyForTopology()) {
+			if (!region.tryClaim()) {
 				continue;
 			}
 			if (!region.tryMarkTransient()) {
+				region.release();
 				continue;
 			}
 			try {
@@ -268,6 +281,8 @@ public final class Regionizer {
 				}
 			} finally {
 				region.markReadyFromTransient();
+				region.release();
+				scheduleIfContinuous(region);
 			}
 		}
 	}
@@ -635,7 +650,7 @@ public final class Regionizer {
 	private Region createRegion() {
 		Region region = new Region(this.level);
 		this.regions.put(region.id(), region);
-		scheduleIfContinuous(region);
+		// Niente schedule qui: la region e' ancora vuota, ci pensa chi la riempie.
 		return region;
 	}
 
@@ -673,8 +688,17 @@ public final class Regionizer {
 		}
 		into.data().mergeFrom(from.data(), tickOffset, redstoneOffset);
 		from.mailbox().transferTo(into.mailbox());
+		// Senza questo, i tick eseguiti da "from" restano per sempre in alreadyRunThisTick.
+		into.setLastBlockTicks(concat(into.lastBlockTicks(), from.lastBlockTicks()));
+		into.setLastFluidTicks(concat(into.lastFluidTicks(), from.lastFluidTicks()));
 		from.markDead();
 		this.regions.remove(from.id());
+	}
+
+	private static <T> List<T> concat(List<T> first, List<T> second) {
+		List<T> all = new ArrayList<>(first);
+		all.addAll(second);
+		return all;
 	}
 
 	private void reassignSections(Region region) {

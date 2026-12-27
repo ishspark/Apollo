@@ -11,12 +11,15 @@ import net.minecraft.world.level.chunk.status.ChunkStatus;
 public final class ChunkLoadQueue {
 	private static final Set<String> PENDING = ConcurrentHashMap.newKeySet();
 
+	private static final int MAX_PENDING = 64;
+
 	private ChunkLoadQueue() {
 	}
 
 	public static void request(ServerChunkCache cache, int x, int z, ChunkStatus status) {
 		String key = System.identityHashCode(cache) + ":" + ChunkPos.pack(x, z) + ":" + status;
-		if (!PENDING.add(key)) {
+		// Limite: troppe richieste insieme intasano il main thread. Si riprova alla lettura successiva.
+		if (PENDING.size() >= MAX_PENDING || !PENDING.add(key)) {
 			return;
 		}
 		Runnable load = () -> ((ServerChunkCacheInvoker) cache)

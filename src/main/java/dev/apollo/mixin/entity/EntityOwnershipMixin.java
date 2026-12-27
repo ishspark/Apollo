@@ -15,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(Entity.class)
 public abstract class EntityOwnershipMixin implements ApolloEntityDuck {
 	@Unique
-	private boolean apollo$teleporting;
+	private volatile boolean apollo$teleporting;
 
 	@Override
 	public boolean apollo$isTeleporting() {

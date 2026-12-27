@@ -135,8 +135,13 @@ public final class Region {
 		return this.executing.get();
 	}
 
-	public void setExecuting(boolean executing) {
-		this.executing.set(executing);
+	/** Accesso esclusivo: lo usa chi ticka la region oppure chi la unisce o separa. */
+	public boolean tryClaim() {
+		return this.executing.compareAndSet(false, true);
+	}
+
+	public void release() {
+		this.executing.set(false);
 	}
 
 	public void setScheduled(boolean scheduled) {
@@ -184,7 +189,8 @@ public final class Region {
 	}
 
 	public boolean readyForTopology() {
-		return this.state.get() == RegionState.READY && !this.scheduled.get() && !this.executing.get();
+		// Una region solo in coda si puo' modificare: conta che nessuno la stia usando.
+		return this.state.get() == RegionState.READY && !this.executing.get();
 	}
 
 	public java.util.List<net.minecraft.world.ticks.ScheduledTick<net.minecraft.world.level.block.Block>> lastBlockTicks() {

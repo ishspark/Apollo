@@ -17,16 +17,15 @@ public final class RegionTracking {
 		ChunkMapAccessor accessor = (ChunkMapAccessor) chunkMap;
 		synchronized (chunkMap.getDistanceManager()) {
 			synchronized (chunkMap) {
-				for (Object tracked : accessor.apollo$entityMap().values()) {
-					ChunkMapTrackedEntityAccessor trackedEntity = (ChunkMapTrackedEntityAccessor) tracked;
-					Entity entity = trackedEntity.apollo$entity();
-					if (entity == null || !region.data().entities().contains(entity)) {
-						continue;
-					}
+				// Solo le entita' di questa region, non tutte quelle del mondo.
+				for (Entity entity : region.data().entities()) {
 					if (!region.data().snapshotContains(entity.chunkPosition().pack())) {
 						continue;
 					}
-					trackedEntity.apollo$sendChanges();
+					Object tracked = accessor.apollo$entityMap().get(entity.getId());
+					if (tracked != null) {
+						((ChunkMapTrackedEntityAccessor) tracked).apollo$sendChanges();
+					}
 				}
 			}
 		}

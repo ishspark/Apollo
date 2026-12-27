@@ -5,9 +5,6 @@ import dev.apollo.bootstrap.ApolloKernel;
 import dev.apollo.schedule.TickContext;
 import dev.apollo.mixin.accessor.SectionStorageAccessor;
 import java.util.Optional;
-import net.minecraft.core.SectionPos;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.chunk.storage.SectionStorage;
 
 public final class SectionStorageGate {
@@ -31,9 +28,7 @@ public final class SectionStorageGate {
 		if (loaded != null) {
 			return loaded;
 		}
-		if (context.region() != null && context.region().level() instanceof ServerLevel level) {
-			ChunkNowGate.requestLoad(level.getChunkSource(), SectionPos.x(sectionPos), SectionPos.z(sectionPos), ChunkStatus.FULL);
-		}
+		// Niente caricamento: le ricerche POI coprono aree grandi e farebbero generare nuovo terreno.
 		return Optional.empty();
 	}
 }

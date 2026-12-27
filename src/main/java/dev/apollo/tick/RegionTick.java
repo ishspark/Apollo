@@ -66,9 +66,8 @@ public final class RegionTick {
 			LevelChunk chunk = level.getChunkSource().getChunkNow(pos.x(), pos.z());
 			if (chunk != null) {
 				region.data().tickingChunks().add(chunk);
-			} else {
-				dev.apollo.access.ChunkNowGate.requestLoad(level.getChunkSource(), pos.x(), pos.z(), net.minecraft.world.level.chunk.status.ChunkStatus.FULL);
 			}
+			// Se non e' disponibile si salta: ricaricarlo impedirebbe a vanilla di scaricarlo.
 		}
 	}
 
