@@ -27,6 +27,7 @@ import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Mutable;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -49,6 +50,17 @@ public abstract class LevelMixin {
 		CallbackInfo ci
 	) {
 		this.random = LevelRandoms.threadSafe();
+	}
+
+	@Unique
+	private final Object apollo$subTickLock = new Object();
+
+	// L'originale fa subTickCount++: con piu' worker due tick potevano avere lo stesso numero.
+	@WrapMethod(method = "nextSubTickCount()J")
+	private long apollo$wrapNextSubTickCount(Operation<Long> original) {
+		synchronized (this.apollo$subTickLock) {
+			return original.call();
+		}
 	}
 
 	@WrapMethod(method = "tickBlockEntities()V")

@@ -15,11 +15,17 @@ public final class Mailbox {
 	private final ConcurrentLinkedQueue<Runnable> normal = new ConcurrentLinkedQueue<>();
 	private final AtomicInteger pending = new AtomicInteger();
 
+	private Mailbox forwardTo;
+
 	public void enqueue(Runnable task) {
 		enqueue(Priority.NORMAL, task);
 	}
 
-	public void enqueue(Priority priority, Runnable task) {
+	public synchronized void enqueue(Priority priority, Runnable task) {
+		if (this.forwardTo != null) {
+			this.forwardTo.enqueue(priority, task);
+			return;
+		}
 		queue(priority).add(task);
 		this.pending.incrementAndGet();
 	}
@@ -32,7 +38,16 @@ public final class Mailbox {
 		return ran;
 	}
 
-	public void transferTo(Mailbox other) {
+	/** Sposta le operazioni in coda, e quelle che arriveranno dopo, in un'altra mailbox. */
+	public synchronized void closeInto(Mailbox other) {
+		if (this.forwardTo != null) {
+			return;
+		}
+		this.forwardTo = other;
+		transferTo(other);
+	}
+
+	public synchronized void transferTo(Mailbox other) {
 		transfer(this.packets, other, Priority.PACKET);
 		transfer(this.teleports, other, Priority.TELEPORT);
 		transfer(this.normal, other, Priority.NORMAL);

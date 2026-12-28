@@ -65,6 +65,10 @@ public final class ApolloStatusCommand {
 		report.append(gap());
 		report.append(pair("Workers", Integer.toString(kernel.scheduler().threads()), ChatFormatting.WHITE));
 
+		report.append(gap());
+		boolean barrier = kernel.scheduler().barrierMode();
+		report.append(pair("Mode", barrier ? "barrier" : "independent", barrier ? ChatFormatting.WHITE : ChatFormatting.GOLD));
+
 		int merges = kernel.astrom().stalledMerges();
 		if (merges > 0) {
 			report.append(Component.literal("\n"));
@@ -178,7 +182,7 @@ public final class ApolloStatusCommand {
 		line.append(label(padLeft(format1(tps), 5), tpsColor(tps, region.tickRate())));
 		line.append(label(" TPS  ", ChatFormatting.GRAY));
 		line.append(label(padLeft(format1(stats.msptAvg()), 5), msptColor(stats.msptAvg())));
-		line.append(label(" ms", ChatFormatting.GRAY));
+		line.append(label(" ms (max " + format1(stats.msptMax()) + ")", ChatFormatting.GRAY));
 		if (region.state() != RegionState.READY) {
 			line.append(Component.literal("  "));
 			line.append(label(stateName(region.state()), stateColor(region.state())));

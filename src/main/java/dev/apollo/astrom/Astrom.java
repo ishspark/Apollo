@@ -73,6 +73,10 @@ public final class Astrom {
 	}
 
 	public void afterRegionTick(Region region) {
+		// Con la barriera tutte le region vanno a 20 TPS: niente rallentamenti ne' tick di recupero.
+		if (ApolloKernel.get().scheduler().barrierMode()) {
+			return;
+		}
 		double mspt = region.stats().msptAvg();
 		boolean players = hasPlayers(region);
 		if (region.stats().samples() < 20) {

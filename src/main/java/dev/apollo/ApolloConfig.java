@@ -20,6 +20,7 @@ public final class ApolloConfig {
 	public final boolean debug;
 	public final boolean haloParallel;
 	public final int catchUpLimit;
+	public final boolean independentTps;
 
 	private ApolloConfig(
 		int threads,
@@ -31,7 +32,8 @@ public final class ApolloConfig {
 		long overloadNanos,
 		boolean debug,
 		boolean haloParallel,
-		int catchUpLimit
+		int catchUpLimit,
+		boolean independentTps
 	) {
 		this.threads = threads;
 		this.sectionShift = sectionShift;
@@ -43,6 +45,7 @@ public final class ApolloConfig {
 		this.debug = debug;
 		this.haloParallel = haloParallel;
 		this.catchUpLimit = catchUpLimit;
+		this.independentTps = independentTps;
 	}
 
 	public static ApolloConfig load() {
@@ -57,6 +60,7 @@ public final class ApolloConfig {
 		properties.setProperty("debug", "false");
 		properties.setProperty("haloParallel", "true");
 		properties.setProperty("catchUpLimit", "2");
+		properties.setProperty("independentTps", "false");
 
 		try {
 			Files.createDirectories(PATH.getParent());
@@ -82,7 +86,8 @@ public final class ApolloConfig {
 			Math.max(1L, parseInt(properties, "overloadMillis", 40)) * 1_000_000L,
 			Boolean.parseBoolean(properties.getProperty("debug", "false")),
 			Boolean.parseBoolean(properties.getProperty("haloParallel", "true")),
-			clamp(parseInt(properties, "catchUpLimit", 2), 0, 2)
+			clamp(parseInt(properties, "catchUpLimit", 2), 0, 2),
+			Boolean.parseBoolean(properties.getProperty("independentTps", "false"))
 		);
 	}
 

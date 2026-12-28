@@ -2,10 +2,21 @@ package dev.apollo.access;
 
 import dev.apollo.bootstrap.ApolloKernel;
 import dev.apollo.mixin.accessor.ServerChunkCacheInvoker;
+import dev.apollo.schedule.RegionScheduler;
+import dev.apollo.schedule.TickContext;
+import dev.apollo.schedule.WorldGate;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import net.minecraft.server.level.ServerChunkCache;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 
 public final class ChunkLoadQueue {
@@ -14,6 +25,86 @@ public final class ChunkLoadQueue {
 	private static final int MAX_PENDING = 64;
 
 	private ChunkLoadQueue() {
+	}
+
+	private record Blocking(ServerChunkCache cache, int x, int z, ChunkStatus status, CompletableFuture<ChunkAccess> future) {
+	}
+
+	private static final ConcurrentLinkedQueue<Blocking> BLOCKING = new ConcurrentLinkedQueue<>();
+
+	/** Chiamato dal main thread mentre aspetta i worker: li mette tutti in pausa e carica. */
+	public static void runBlockingLoads() {
+		if (BLOCKING.isEmpty()) {
+			return;
+		}
+		WorldGate gate = ApolloKernel.get().scheduler().gate();
+		gate.close();
+		try {
+			if (!gate.awaitQuiet(2_000L)) {
+				// Meglio caricare comunque che restare bloccati: un worker aspetta un lock.
+				dev.apollo.Apollo.LOGGER.error("Apollo: workers not paused after 2s, loading chunks anyway");
+			}
+			List<Runnable> results = new ArrayList<>();
+			Blocking load;
+			while ((load = BLOCKING.poll()) != null) {
+				CompletableFuture<ChunkAccess> future = load.future();
+				try {
+					ChunkAccess chunk = load.cache().getChunk(load.x(), load.z(), load.status(), true);
+					results.add(() -> future.complete(chunk));
+				} catch (Throwable t) {
+					results.add(() -> future.completeExceptionally(t));
+				}
+			}
+			// I worker si risvegliano solo dopo che tutti i caricamenti sono finiti.
+			results.forEach(Runnable::run);
+		} finally {
+			gate.open();
+		}
+	}
+
+	/** Allo spegnimento nessuno caricherebbe piu': si liberano i worker in attesa. */
+	public static void cancelBlocking() {
+		Blocking load;
+		while ((load = BLOCKING.poll()) != null) {
+			load.future().complete(null);
+		}
+	}
+
+	/**
+	 * Un worker chiede un chunk e aspetta. Restituisce null se aspettare non e' sicuro,
+	 * cioe' se ha in mano un blocco che serve anche al main thread per caricare.
+	 */
+	public static ChunkAccess loadBlocking(ServerChunkCache cache, int x, int z, ChunkStatus status) {
+		TickContext context = TickContext.current();
+		if (context == null || !context.isRegion()
+			|| Thread.holdsLock(context.region().level())
+			|| Thread.holdsLock(cache.chunkMap)
+			|| Thread.holdsLock(cache.chunkMap.getDistanceManager())) {
+			return null;
+		}
+		RegionScheduler scheduler = ApolloKernel.get().scheduler();
+		// Senza barriera il main thread non serve questa coda: aspettare bloccherebbe il worker.
+		if (!scheduler.barrierMode()) {
+			return null;
+		}
+		CompletableFuture<ChunkAccess> future = new CompletableFuture<>();
+		BLOCKING.add(new Blocking(cache, x, z, status, future));
+		if (!scheduler.accepting()) {
+			cancelBlocking();
+		}
+		WorldGate gate = scheduler.gate();
+		gate.exit();
+		try {
+			return future.get(20L, TimeUnit.SECONDS);
+		} catch (InterruptedException interrupted) {
+			Thread.currentThread().interrupt();
+			return null;
+		} catch (ExecutionException | TimeoutException e) {
+			dev.apollo.Apollo.LOGGER.error("Chunk load failed at [{}, {}]", x, z, e);
+			return null;
+		} finally {
+			gate.enter();
+		}
 	}
 
 	public static void request(ServerChunkCache cache, int x, int z, ChunkStatus status) {

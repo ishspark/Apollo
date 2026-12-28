@@ -89,9 +89,13 @@ public final class LevelReadGate {
 
 	private static LevelChunk lookupOrRequest(ServerLevel level, int chunkX, int chunkZ) {
 		LevelChunk chunk = ChunkNowGate.lookupVisibleFull(level.getChunkSource(), chunkX, chunkZ);
-		if (chunk == null) {
-			ChunkNowGate.requestLoad(level.getChunkSource(), chunkX, chunkZ, ChunkStatus.FULL);
+		if (chunk != null) {
+			return chunk;
 		}
-		return chunk;
+		if (ChunkLoadQueue.loadBlocking(level.getChunkSource(), chunkX, chunkZ, ChunkStatus.FULL) instanceof LevelChunk loaded) {
+			return loaded;
+		}
+		ChunkNowGate.requestLoad(level.getChunkSource(), chunkX, chunkZ, ChunkStatus.FULL);
+		return null;
 	}
 }

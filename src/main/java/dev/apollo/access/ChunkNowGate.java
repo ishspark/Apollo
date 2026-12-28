@@ -55,8 +55,11 @@ public final class ChunkNowGate {
 		if (visible != null || !loadOrGenerate) {
 			return visible;
 		}
-		requestLoad(cache, x, z, targetStatus);
-		return visible;
+		ChunkAccess loaded = ChunkLoadQueue.loadBlocking(cache, x, z, targetStatus);
+		if (loaded == null) {
+			requestLoad(cache, x, z, targetStatus);
+		}
+		return loaded;
 	}
 
 	public static LevelChunk lookupVisibleFull(ServerChunkCache cache, int x, int z) {

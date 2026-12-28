@@ -2,6 +2,7 @@ package dev.apollo.bootstrap;
 
 import dev.apollo.Apollo;
 import dev.apollo.ApolloConfig;
+import dev.apollo.access.ChunkLoadQueue;
 import dev.apollo.astrom.Astrom;
 import dev.apollo.duck.ApolloLevelDuck;
 import dev.apollo.global.GlobalRegion;
@@ -70,8 +71,11 @@ public final class ApolloKernel {
 		kernel.syncAllLevels();
 		kernel.rescanAllEntities();
 		kernel.rescanAllBlockEntityTickers();
-		kernel.scheduler.setBarrierMode(false);
-		kernel.astrom.scheduleRegions(kernel);
+		// Barriera (predefinita): i worker girano solo mentre il main thread aspetta.
+		kernel.scheduler.setBarrierMode(!config.independentTps);
+		if (config.independentTps) {
+			dev.apollo.Apollo.LOGGER.warn("Apollo: independentTps=true is experimental and can corrupt the world. Use a test world only.");
+		}
 		Apollo.LOGGER.info("Apollo kernel started with {} region worker(s)", config.threads);
 	}
 
@@ -81,11 +85,19 @@ public final class ApolloKernel {
 			return;
 		}
 		kernel.scheduler.stopAccepting();
+		ChunkLoadQueue.cancelBlocking();
 		boolean stopped = kernel.scheduler.shutdownAndAwait(15L, TimeUnit.SECONDS);
 		if (!stopped) {
 			Apollo.LOGGER.error("Apollo kernel stop timed out waiting for region workers");
 		}
 		kernel.running = false;
+		if (stopped) {
+			// Con running=false le scritture passano direttamente: si eseguono prima del salvataggio.
+			for (Region region : kernel.allRegions()) {
+				region.mailbox().drain();
+			}
+			kernel.global.mailbox().drain();
+		}
 		for (Regionizer regionizer : kernel.regionizers.values()) {
 			regionizer.shutdown();
 		}
@@ -150,9 +162,15 @@ public final class ApolloKernel {
 			regionizer(level).flushDeferredRemovals();
 		}
 		this.astrom.tickTopology(this);
-		this.astrom.scheduleRegions(this);
+		// Porta chiusa: nessuna region parte finche' il main non ha finito di prepararle tutte.
+		this.scheduler.gate().close();
+		try {
+			this.astrom.scheduleRegions(this);
+		} finally {
+			this.scheduler.gate().open();
+		}
 		if (this.scheduler.barrierMode()) {
-			boolean idle = this.scheduler.awaitIdle(5L, TimeUnit.SECONDS);
+			boolean idle = this.scheduler.awaitIdle(30L, TimeUnit.SECONDS, ChunkLoadQueue::runBlockingLoads);
 			if (!idle) {
 				Apollo.LOGGER.error("Apollo region workers missed the tick barrier; halting the server");
 				this.scheduler.stopAccepting();

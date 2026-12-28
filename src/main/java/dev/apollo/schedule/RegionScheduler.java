@@ -26,6 +26,15 @@ public final class RegionScheduler {
 	private volatile boolean barrierMode = true;
 	private volatile long lastWatchdogNanos;
 	private final Object lifecycleLock = new Object();
+	private final WorldGate gate = new WorldGate();
+
+	public WorldGate gate() {
+		return this.gate;
+	}
+
+	public boolean accepting() {
+		return this.accepting;
+	}
 
 	public RegionScheduler(int threads) {
 		this.threads = Math.max(1, threads);
@@ -63,7 +72,7 @@ public final class RegionScheduler {
 	}
 
 	private void offer(Region region) {
-		if (!this.barrierMode && blockedByNeighbor(region)) {
+		if (blockedByNeighbor(region)) {
 			synchronized (this.lifecycleLock) {
 				if (!this.accepting) {
 					region.clearScheduled();
@@ -89,6 +98,15 @@ public final class RegionScheduler {
 	}
 
 	private void runRegion(Region region) {
+		this.gate.enter();
+		try {
+			runInsideGate(region);
+		} finally {
+			this.gate.exit();
+		}
+	}
+
+	private void runInsideGate(Region region) {
 		if (!this.accepting || region.isDead()) {
 			region.clearScheduled();
 			releaseBusy();
@@ -126,20 +144,24 @@ public final class RegionScheduler {
 		}
 	}
 
-	public boolean awaitIdle(long timeout, TimeUnit unit) {
+	/** Il main thread aspetta qui i worker e intanto carica i chunk che gli chiedono. */
+	public boolean awaitIdle(long timeout, TimeUnit unit, Runnable mainThreadWork) {
 		long deadline = System.nanoTime() + unit.toNanos(timeout);
-		synchronized (this.idleLock) {
-			while (this.busy.get() > 0) {
-				long remaining = deadline - System.nanoTime();
-				if (remaining <= 0L) {
-					dev.apollo.Apollo.LOGGER.error("Apollo region workers did not become idle within {} {}", timeout, unit);
-					return false;
-				}
-				try {
-					TimeUnit.NANOSECONDS.timedWait(this.idleLock, remaining);
-				} catch (InterruptedException interrupted) {
-					Thread.currentThread().interrupt();
-					return false;
+		while (this.busy.get() > 0) {
+			mainThreadWork.run();
+			wakeWaiting();
+			if (System.nanoTime() >= deadline) {
+				dev.apollo.Apollo.LOGGER.error("Apollo region workers did not become idle within {} {}", timeout, unit);
+				return false;
+			}
+			synchronized (this.idleLock) {
+				if (this.busy.get() > 0) {
+					try {
+						this.idleLock.wait(1L);
+					} catch (InterruptedException interrupted) {
+						Thread.currentThread().interrupt();
+						return false;
+					}
 				}
 			}
 		}
@@ -155,6 +177,7 @@ public final class RegionScheduler {
 				releaseBusy();
 			}
 		}
+		this.gate.open();
 		wakeWorkers();
 	}
 

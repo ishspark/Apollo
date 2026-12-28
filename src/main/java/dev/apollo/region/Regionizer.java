@@ -687,7 +687,7 @@ public final class Regionizer {
 			assignSection(into, section);
 		}
 		into.data().mergeFrom(from.data(), tickOffset, redstoneOffset);
-		from.mailbox().transferTo(into.mailbox());
+		from.mailbox().closeInto(into.mailbox());
 		// Senza questo, i tick eseguiti da "from" restano per sempre in alreadyRunThisTick.
 		into.setLastBlockTicks(concat(into.lastBlockTicks(), from.lastBlockTicks()));
 		into.setLastFluidTicks(concat(into.lastFluidTicks(), from.lastFluidTicks()));

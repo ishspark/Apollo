@@ -31,6 +31,7 @@ public final class RegionTick {
 			region.mailbox().drain();
 			region.data().beginTick();
 			collectOwnedChunks(region);
+			RegionClock.advance(region);
 			snapshotEntityTicking(region);
 			dev.apollo.region.BorderSnapshot.capture(region);
 			tickOwnedScheduled(region);
@@ -47,6 +48,7 @@ public final class RegionTick {
 				region.setCatchUpTicks(catchUp - 1);
 				tickOwnedEntities(region);
 			}
+			RegionBroadcast.tick(region);
 		} finally {
 			long duration = System.nanoTime() - start;
 			region.setLastTickNanos(duration);

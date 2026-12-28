@@ -275,7 +275,11 @@ public final class Region {
 
 	public void markDead() {
 		this.state.set(RegionState.DEAD);
-		this.mailbox.clear();
+		if (dev.apollo.bootstrap.ApolloKernel.isRunning()) {
+			this.mailbox.closeInto(dev.apollo.bootstrap.ApolloKernel.get().global().mailbox());
+		} else {
+			this.mailbox.clear();
+		}
 		this.sections.clear();
 		this.data.clearTransient();
 		this.mergeLater.clear();

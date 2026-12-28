@@ -54,6 +54,8 @@ public final class SharedLevelGuards {
 	}
 
 	public static PathType getOrCompute(PathTypeCache cache, net.minecraft.world.level.BlockGetter level, BlockPos pos, Operation<PathType> original) {
+		// Carica il chunk prima del lock, cosi' non si aspetta mai con il lock in mano.
+		level.getBlockState(pos);
 		synchronized (cache) {
 			return original.call(level, pos);
 		}
@@ -70,12 +72,6 @@ public final class SharedLevelGuards {
 			original.call(pos, oldState, newState, flags);
 			return;
 		}
-		synchronized (level) {
-			sendBlockUpdatedLocked(level, pos, oldState, newState, flags, original);
-		}
-	}
-
-	private static void sendBlockUpdatedLocked(ServerLevel level, BlockPos pos, BlockState oldState, BlockState newState, int flags, Operation<Void> original) {
 		level.getChunkSource().blockChanged(pos);
 		ServerLevelAccessor accessor = (ServerLevelAccessor) level;
 		accessor.apollo$pathTypesByPosCache().invalidate(pos);

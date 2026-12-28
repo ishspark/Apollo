@@ -3,6 +3,8 @@ package dev.apollo.tick;
 import dev.apollo.mixin.accessor.RaidsAccessor;
 import dev.apollo.mixin.accessor.ServerLevelAccessor;
 import dev.apollo.region.Region;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.raid.Raid;
 import net.minecraft.world.entity.raid.Raids;
@@ -28,15 +30,18 @@ public final class RegionLevelEvents {
 			return;
 		}
 		RaidsAccessor accessor = (RaidsAccessor) raids;
+		List<Raid> current;
 		synchronized (raids) {
-			for (Raid raid : accessor.apollo$raidMap().values()) {
-				if (raid.isStopped()) {
-					continue;
-				}
-				ChunkPos center = ChunkPos.containing(raid.getCenter());
-				if (region.data().snapshotContains(center.pack())) {
-					raid.tick(level);
-				}
+			current = new ArrayList<>(accessor.apollo$raidMap().values());
+		}
+		// Fuori dal lock: il tick di un raid legge blocchi e puo' dover aspettare un chunk.
+		for (Raid raid : current) {
+			if (raid.isStopped()) {
+				continue;
+			}
+			ChunkPos center = ChunkPos.containing(raid.getCenter());
+			if (region.data().snapshotContains(center.pack())) {
+				raid.tick(level);
 			}
 		}
 	}

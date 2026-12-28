@@ -53,27 +53,21 @@ public final class TickStats {
 
 		long total = 0L;
 		long max = 0L;
-		long oldest = Long.MAX_VALUE;
-		long newest = 0L;
 		for (int i = 0; i < this.filled; i++) {
-			int slot = this.filled < WINDOW ? i : (this.index + i) % WINDOW;
-			long duration = this.durationsNanos[slot];
+			long duration = this.durationsNanos[i];
 			total += duration;
-			if (duration > max) {
-				max = duration;
-			}
-			long start = this.startNanos[slot];
-			if (start < oldest) {
-				oldest = start;
-			}
-			if (start > newest) {
-				newest = start;
-			}
+			max = Math.max(max, duration);
 		}
 
 		this.msptAvg = (total / (double) this.filled) / 1_000_000.0;
 		this.msptMax = max / 1_000_000.0;
-		long span = Math.max(1L, newest - oldest + this.durationsNanos[(this.index + WINDOW - 1) % WINDOW]);
-		this.tps = this.filled * 1_000_000_000.0 / span;
+		if (this.filled < 2) {
+			this.tps = 0.0;
+			return;
+		}
+		// N avvii di tick delimitano N-1 intervalli.
+		long oldest = this.startNanos[this.filled < WINDOW ? 0 : this.index];
+		long newest = this.startNanos[(this.index + WINDOW - 1) % WINDOW];
+		this.tps = (this.filled - 1) * 1_000_000_000.0 / Math.max(1L, newest - oldest);
 	}
 }

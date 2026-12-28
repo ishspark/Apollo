@@ -1,5 +1,6 @@
 package dev.apollo.tick;
 
+import dev.apollo.duck.ApolloTickClockDuck;
 import dev.apollo.mixin.accessor.LevelTicksAccessor;
 import dev.apollo.mixin.accessor.ServerLevelAccessor;
 import dev.apollo.region.Region;
@@ -150,10 +151,12 @@ public final class RegionScheduledTicks {
 		if (!(container instanceof LevelChunkTicks<T> ticks)) {
 			return 0;
 		}
+		// L'orario e' quello del chunk, non quello del server.
+		long chunkTime = ((ApolloTickClockDuck) (Object) ticks).apollo$clock().time(gameTime);
 		int ran = 0;
 		while (ran < remaining) {
 			ScheduledTick<T> next = ticks.peek();
-			if (next == null || next.triggerTick() > gameTime) {
+			if (next == null || next.triggerTick() > chunkTime) {
 				break;
 			}
 			ticks.poll();
