@@ -17,7 +17,8 @@ public final class RegionizedData {
 	private final List<LevelChunk> tickingChunks = new ArrayList<>();
 	private final LongSet entityTickingChunks = new LongOpenHashSet();
 	private long[] chunkSnapshot = new long[0];
-	private final LongSet chunkSnapshotSet = new LongOpenHashSet();
+	// Sostituito e mai modificato: il main thread puo' leggerlo mentre la region lo aggiorna.
+	private volatile LongSet chunkSnapshotSet = new LongOpenHashSet();
 	private long currentTick;
 	private long redstoneTime;
 
@@ -27,8 +28,7 @@ public final class RegionizedData {
 
 	public synchronized long[] snapshotChunks() {
 		this.chunkSnapshot = this.chunks.toLongArray();
-		this.chunkSnapshotSet.clear();
-		this.chunkSnapshotSet.addAll(this.chunks);
+		this.chunkSnapshotSet = new LongOpenHashSet(this.chunks);
 		return this.chunkSnapshot;
 	}
 

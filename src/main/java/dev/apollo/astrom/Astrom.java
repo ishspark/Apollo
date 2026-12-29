@@ -56,8 +56,14 @@ public final class Astrom {
 		if (raids == null) {
 			return;
 		}
-		synchronized (raids) {
-			((dev.apollo.mixin.accessor.RaidsAccessor) raids).apollo$raidMap().values().removeIf(net.minecraft.world.entity.raid.Raid::isStopped);
+		var active = ((dev.apollo.mixin.accessor.RaidsAccessor) raids).apollo$raidMap().values();
+		// Togliere un raid modifica la lista che i worker leggono: pausa solo se serve.
+		if (active.stream().anyMatch(net.minecraft.world.entity.raid.Raid::isStopped)) {
+			dev.apollo.schedule.WorldPause.run(() -> {
+				synchronized (raids) {
+					active.removeIf(net.minecraft.world.entity.raid.Raid::isStopped);
+				}
+			});
 		}
 	}
 
@@ -146,11 +152,12 @@ public final class Astrom {
 			if (left == null || right == null || left.isDead() || right.isDead() || !regionizer.canMerge(left, right)) {
 				continue;
 			}
-			if (!left.readyForTopology() || !right.readyForTopology()) {
+			if (!left.readyForTopology() || !right.readyForTopology() || !regionizer.mergeIfReady(left, right)) {
+				// Almeno una e' occupata: si prenotano entrambe e si riprova al prossimo tick.
+				left.hold();
+				right.hold();
 				stalled.add(request);
-				continue;
 			}
-			regionizer.mergeIfReady(left, right);
 		}
 		this.mergeQueue.addAll(stalled);
 	}

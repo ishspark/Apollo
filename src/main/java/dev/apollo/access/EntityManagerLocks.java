@@ -9,6 +9,19 @@ public final class EntityManagerLocks {
 	private EntityManagerLocks() {
 	}
 
+	/** Il mondo a cui appartiene questo gestore di entita', o null. */
+	public static ServerLevel level(Object manager) {
+		if (!ApolloKernel.isRunning()) {
+			return null;
+		}
+		for (ServerLevel level : ApolloKernel.get().server().getAllLevels()) {
+			if ((Object) ((ServerLevelAccessor) level).apollo$entityManager() == manager) {
+				return level;
+			}
+		}
+		return null;
+	}
+
 	public static Object distanceManager(Object manager) {
 		if (!ApolloKernel.isRunning()) {
 			return manager;

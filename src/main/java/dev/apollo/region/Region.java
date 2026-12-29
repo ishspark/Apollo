@@ -135,12 +135,38 @@ public final class Region {
 		return this.executing.get();
 	}
 
+	// Scritto solo da chi ha l'accesso esclusivo.
+	private volatile long releases;
+
+	private static final long HOLD_NANOS = 250_000_000L;
+	private volatile long holdUntilNanos;
+
+	/** Prenota un'unione o separazione: la region non inizia altri tick. Scade da sola. */
+	public void hold() {
+		this.holdUntilNanos = System.nanoTime() + HOLD_NANOS;
+	}
+
+	public void unhold() {
+		this.holdUntilNanos = 0L;
+	}
+
+	public boolean held() {
+		long until = this.holdUntilNanos;
+		return until != 0L && until - System.nanoTime() > 0L;
+	}
+
 	/** Accesso esclusivo: lo usa chi ticka la region oppure chi la unisce o separa. */
 	public boolean tryClaim() {
 		return this.executing.compareAndSet(false, true);
 	}
 
+	/** Quante volte la region e' stata liberata: se cresce, il tick che era in corso e' finito. */
+	public long releases() {
+		return this.releases;
+	}
+
 	public void release() {
+		this.releases++;
 		this.executing.set(false);
 	}
 

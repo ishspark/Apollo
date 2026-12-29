@@ -10,6 +10,7 @@ import dev.apollo.schedule.RegionScheduler;
 import dev.apollo.mixin.accessor.ChunkMapAccessor;
 import dev.apollo.region.Region;
 import dev.apollo.region.Regionizer;
+import dev.apollo.schedule.MainThreadCalls;
 import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ObjectIterator;
 import java.util.ArrayList;
@@ -86,6 +87,7 @@ public final class ApolloKernel {
 		}
 		kernel.scheduler.stopAccepting();
 		ChunkLoadQueue.cancelBlocking();
+		MainThreadCalls.cancel();
 		boolean stopped = kernel.scheduler.shutdownAndAwait(15L, TimeUnit.SECONDS);
 		if (!stopped) {
 			Apollo.LOGGER.error("Apollo kernel stop timed out waiting for region workers");
@@ -158,6 +160,11 @@ public final class ApolloKernel {
 	}
 
 	public void onGlobalTickEnd() {
+		if (!this.scheduler.barrierMode()) {
+			// Almeno una volta per tick, anche se il server e' in ritardo con le altre richieste.
+			ChunkLoadQueue.serveWithoutPause();
+			MainThreadCalls.serve();
+		}
 		for (ServerLevel level : this.server.getAllLevels()) {
 			regionizer(level).flushDeferredRemovals();
 		}
@@ -170,7 +177,10 @@ public final class ApolloKernel {
 			this.scheduler.gate().open();
 		}
 		if (this.scheduler.barrierMode()) {
-			boolean idle = this.scheduler.awaitIdle(30L, TimeUnit.SECONDS, ChunkLoadQueue::runBlockingLoads);
+			boolean idle = this.scheduler.awaitIdle(30L, TimeUnit.SECONDS, () -> {
+				ChunkLoadQueue.runBlockingLoads();
+				MainThreadCalls.serve();
+			});
 			if (!idle) {
 				Apollo.LOGGER.error("Apollo region workers missed the tick barrier; halting the server");
 				this.scheduler.stopAccepting();

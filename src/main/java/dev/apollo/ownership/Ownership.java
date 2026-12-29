@@ -4,6 +4,7 @@ import dev.apollo.bootstrap.ApolloKernel;
 import dev.apollo.region.Region;
 import dev.apollo.region.RegionState;
 import dev.apollo.schedule.TickContext;
+import dev.apollo.schedule.WorldPause;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
@@ -52,6 +53,10 @@ public final class Ownership {
 
 	public static Decision decide(ServerLevel level, ChunkPos pos) {
 		if (!ApolloKernel.isRunning()) {
+			return Decision.ALLOW;
+		}
+		// Con tutti i worker fermi (comandi, salvataggi, giocatori) il main scrive subito.
+		if (isMainThread() && WorldPause.active()) {
 			return Decision.ALLOW;
 		}
 		TickContext context = TickContext.current();

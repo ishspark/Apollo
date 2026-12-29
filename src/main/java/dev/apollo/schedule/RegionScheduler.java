@@ -112,8 +112,9 @@ public final class RegionScheduler {
 			releaseBusy();
 			return;
 		}
-		if (!region.tryClaim()) {
-			// Astrom la sta modificando (o un altro worker la sta chiudendo): riprova tra 1 ms.
+		// Con la barriera unioni e separazioni avvengono comunque a fine tick: non si trattiene nulla.
+		if ((!this.barrierMode && region.held()) || !region.tryClaim()) {
+			// Occupata o prenotata per un'unione o separazione: riprova tra 1 ms.
 			region.setNextStartNanos(System.nanoTime() + 1_000_000L);
 			offer(region);
 			return;

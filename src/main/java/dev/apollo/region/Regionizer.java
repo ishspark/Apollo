@@ -206,6 +206,7 @@ public final class Regionizer {
 			left.release();
 			right.release();
 		}
+		into.unhold();
 		scheduleIfContinuous(into);
 		return true;
 	}
@@ -240,6 +241,10 @@ public final class Regionizer {
 		List<Region> snapshot = new ArrayList<>(this.regions.values());
 		for (Region region : snapshot) {
 			if (!region.tryClaim()) {
+				// Occupata: se va separata, non deve iniziare un altro tick.
+				if (region.sections().size() >= 2 && connectedComponents(region).size() > 1) {
+					region.hold();
+				}
 				continue;
 			}
 			if (!region.tryMarkTransient()) {
@@ -281,6 +286,7 @@ public final class Regionizer {
 				}
 			} finally {
 				region.markReadyFromTransient();
+				region.unhold();
 				region.release();
 				scheduleIfContinuous(region);
 			}

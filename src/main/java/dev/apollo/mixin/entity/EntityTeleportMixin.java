@@ -4,8 +4,10 @@ import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import dev.apollo.bootstrap.ApolloKernel;
 import dev.apollo.duck.ApolloEntityDuck;
+import dev.apollo.ownership.Ownership;
 import dev.apollo.region.Region;
 import dev.apollo.schedule.TickContext;
+import dev.apollo.schedule.WorldPause;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
@@ -18,6 +20,10 @@ public abstract class EntityTeleportMixin {
 	@WrapMethod(method = "teleport(Lnet/minecraft/world/level/portal/TeleportTransition;)Lnet/minecraft/world/entity/Entity;")
 	private Entity apollo$wrapTeleport(TeleportTransition transition, Operation<Entity> original) {
 		if (!ApolloKernel.isRunning() || transition == null || transition.newLevel() == null) {
+			return original.call(transition);
+		}
+		// Teletrasporto da comando: i worker sono fermi, si esegue subito.
+		if (Ownership.isMainThread() && WorldPause.active()) {
 			return original.call(transition);
 		}
 		Entity self = (Entity) (Object) this;

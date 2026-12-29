@@ -47,18 +47,31 @@ public final class ChunkLoadQueue {
 			List<Runnable> results = new ArrayList<>();
 			Blocking load;
 			while ((load = BLOCKING.poll()) != null) {
-				CompletableFuture<ChunkAccess> future = load.future();
-				try {
-					ChunkAccess chunk = load.cache().getChunk(load.x(), load.z(), load.status(), true);
-					results.add(() -> future.complete(chunk));
-				} catch (Throwable t) {
-					results.add(() -> future.completeExceptionally(t));
-				}
+				results.add(load(load));
 			}
 			// I worker si risvegliano solo dopo che tutti i caricamenti sono finiti.
 			results.forEach(Runnable::run);
 		} finally {
 			gate.open();
+		}
+	}
+
+	/** TPS indipendenti: carica subito, senza fermare le altre region. Solo main thread. */
+	public static void serveWithoutPause() {
+		Blocking load;
+		while ((load = BLOCKING.poll()) != null) {
+			load(load).run();
+		}
+	}
+
+	/** Carica il chunk e restituisce l'azione che risveglia il worker. */
+	private static Runnable load(Blocking request) {
+		CompletableFuture<ChunkAccess> future = request.future();
+		try {
+			ChunkAccess chunk = request.cache().getChunk(request.x(), request.z(), request.status(), true);
+			return () -> future.complete(chunk);
+		} catch (Throwable t) {
+			return () -> future.completeExceptionally(t);
 		}
 	}
 
@@ -83,14 +96,13 @@ public final class ChunkLoadQueue {
 			return null;
 		}
 		RegionScheduler scheduler = ApolloKernel.get().scheduler();
-		// Senza barriera il main thread non serve questa coda: aspettare bloccherebbe il worker.
-		if (!scheduler.barrierMode()) {
-			return null;
-		}
 		CompletableFuture<ChunkAccess> future = new CompletableFuture<>();
 		BLOCKING.add(new Blocking(cache, x, z, status, future));
 		if (!scheduler.accepting()) {
 			cancelBlocking();
+		} else if (!scheduler.barrierMode()) {
+			// Senza barriera il main non sta aspettando: gli si chiede di passare.
+			ApolloKernel.get().server().execute(ChunkLoadQueue::serveWithoutPause);
 		}
 		WorldGate gate = scheduler.gate();
 		gate.exit();

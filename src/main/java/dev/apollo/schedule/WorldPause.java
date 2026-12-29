@@ -11,6 +11,11 @@ public final class WorldPause {
 	private WorldPause() {
 	}
 
+	/** True se il main thread sta lavorando con tutti i worker fermi. */
+	public static boolean active() {
+		return depth > 0;
+	}
+
 	public static <T> T call(Supplier<T> action) {
 		if (depth > 0 || !ApolloKernel.isRunning() || Thread.currentThread() != ApolloKernel.get().server().getRunningThread()) {
 			return action.get();
